@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Paseo plugin that registers Workshop workshops as SSH hosts",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

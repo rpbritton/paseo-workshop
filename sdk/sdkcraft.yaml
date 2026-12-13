@@ -7,7 +7,7 @@ description: |
   only on the workshop loopback interface and is reached from the host over the
   SSH access that Workshop already provisions. Agents, terminals, and workspaces
   live in the workshop; the host Paseo app connects to it as an SSH host.
-license: MIT
+license: Apache-2.0
 website: https://github.com/rpbritton/paseo-workshop
 source-code: https://github.com/rpbritton/paseo-workshop
 issues: https://github.com/rpbritton/paseo-workshop/issues
