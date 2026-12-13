@@ -42,7 +42,11 @@ function invocations(): Invocation[] {
   const bundled = join(dirname(process.execPath), "..", "lib", "node_modules", "@getpaseo", "cli", "dist", "index.js");
   if (existsSync(bundled)) result.push({ command: process.execPath, prefix: [bundled] });
 
+  if (existsSync("/snap/bin/paseo-desktop.paseo")) {
+    result.push({ command: "/snap/bin/paseo-desktop.paseo", prefix: [] });
+  }
   if (existsSync("/snap/bin/paseo")) result.push({ command: "/snap/bin/paseo", prefix: [] });
+  result.push({ command: "paseo-desktop.paseo", prefix: [] });
   result.push({ command: "paseo", prefix: [] });
   return result;
 }
