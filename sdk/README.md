@@ -36,6 +36,11 @@ the container can resolve its own DHCP name.
 The desktop app lists the host as a routed (`Via`) host because it is registered
 on the daemon the app is connected to.
 
+## Architecture
+
+See [docs/architecture.md](docs/architecture.md) for lifecycle, persistence, and
+the host-side registration boundary.
+
 ## What it installs
 
 - Node.js 22 (bundled from nodejs.org, checksum-verified at build time).
