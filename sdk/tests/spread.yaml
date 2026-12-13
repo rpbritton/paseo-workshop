@@ -1,0 +1,18 @@
+project: paseo
+
+path: /home/ubuntu/project
+
+backends:
+  lxd:
+    systems:
+      - ubuntu-24.04:
+          username: ubuntu
+          vm: true
+
+suites:
+  main/:
+    summary: Test the Paseo SDK inside workshops
+    environment:
+      BASE/jammy: ubuntu@22.04
+      BASE/noble: ubuntu@24.04
+      PASEO_VERSION: '0.21.1'

@@ -1,0 +1,56 @@
+#!/bin/bash
+set -eu
+
+# Put the bundled CLI on the workshop login PATH so agents, terminals and the
+# systemd unit all see the same Paseo installation.
+install -d -m 0755 /etc/profile.d
+cat > /etc/profile.d/paseo.sh <<EOF
+export PATH="${SDK}/bin:\$PATH"
+EOF
+chmod 0644 /etc/profile.d/paseo.sh
+
+# Paseo creates Git worktrees and shells out to git. The workshop base image
+# does not guarantee it.
+if ! command -v git >/dev/null 2>&1; then
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git
+fi
+
+# The daemon runs as the workshop user. Keep its state private to that user.
+install -d -o workshop -g workshop -m 0700 /home/workshop/.paseo
+
+cat > /etc/systemd/system/paseo.service <<'EOF'
+[Unit]
+Description=Paseo daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=workshop
+Group=workshop
+Environment=HOME=/home/workshop
+Environment=USER=workshop
+Environment=LOGNAME=workshop
+Environment=PASEO_HOME=/home/workshop/.paseo
+Environment=PASEO_LISTEN=127.0.0.1:6767
+Environment=PASEO_RELAY_ENABLED=false
+Environment=PASEO_LOG_CONSOLE_LEVEL=info
+ExecStart=/bin/bash -lc 'exec paseo daemon run'
+Restart=always
+RestartSec=2
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# Once a paseo snap is published, prefer it here:
+#   snap install paseo --classic
+# and change the unit's ExecStart to `/snap/bin/paseo daemon run`.
+# The bundled npm CLI remains the fallback until then.
+
+systemctl daemon-reload
+systemctl enable paseo.service
+# Do not make launch fail here: check-health reports a daemon that cannot start.
+systemctl start paseo.service || true

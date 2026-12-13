@@ -1,0 +1,12 @@
+#!/bin/bash
+set -eu
+
+systemctl stop paseo.service >/dev/null 2>&1 || true
+
+if [ -n "${SDK_STATE_DIR:-}" ] && [ -f "${SDK_STATE_DIR}/paseo-home.tar.gz" ]; then
+    rm -rf /home/workshop/.paseo
+    tar -C /home/workshop -xzf "${SDK_STATE_DIR}/paseo-home.tar.gz"
+    chown -R workshop:workshop /home/workshop/.paseo
+fi
+
+systemctl start paseo.service >/dev/null 2>&1 || true

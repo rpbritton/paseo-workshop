@@ -1,0 +1,81 @@
+name: paseo
+adopt-info: paseo
+title: Paseo Workshop SDK
+summary: Paseo daemon for Workshop development environments.
+description: |
+  This SDK runs a Paseo daemon inside a workshop container. The daemon listens
+  only on the workshop loopback interface and is reached from the host over the
+  SSH access that Workshop already provisions. Agents, terminals, and workspaces
+  live in the workshop; the host Paseo app connects to it as an SSH host.
+license: MIT
+website: https://github.com/rpbritton/paseo-workshop
+source-code: https://github.com/rpbritton/paseo-workshop
+issues: https://github.com/rpbritton/paseo-workshop/issues
+
+platforms:
+  ubuntu@22.04:amd64:
+  ubuntu@22.04:arm64:
+  ubuntu@24.04:amd64:
+  ubuntu@24.04:arm64:
+
+parts:
+  paseo:
+    plugin: nil
+    build-packages:
+      - ca-certificates
+      - curl
+      - xz-utils
+    override-pull: |
+      VERSION="$(cat "$CRAFT_PROJECT_DIR/VERSION")"
+      craftctl set version="$VERSION"
+
+      NODE_VERSION="22.24.0"
+      case "${CRAFT_ARCH_BUILD_FOR}" in
+        amd64) NODE_ARCH=x64 ;;
+        arm64) NODE_ARCH=arm64 ;;
+        *) echo "Unsupported architecture: ${CRAFT_ARCH_BUILD_FOR}" >&2; exit 1 ;;
+      esac
+
+      NODE_TARBALL="node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz"
+      curl -fsSL -o "$CRAFT_PART_SRC/${NODE_TARBALL}" \
+        "https://nodejs.org/dist/v${NODE_VERSION}/${NODE_TARBALL}"
+      curl -fsSL -o "$CRAFT_PART_SRC/SHASUMS256.txt" \
+        "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt"
+      (cd "$CRAFT_PART_SRC" && grep " ${NODE_TARBALL}\$" SHASUMS256.txt | sha256sum -c -)
+
+    override-build: |
+      set -eu
+      # Pinned to the daemon version the SDK is tested against.
+      PASEO_VERSION="0.21.1"
+      NODE_VERSION="22.24.0"
+      case "${CRAFT_ARCH_BUILD_FOR}" in
+        amd64) NODE_ARCH=x64 ;;
+        arm64) NODE_ARCH=arm64 ;;
+        *) echo "Unsupported architecture: ${CRAFT_ARCH_BUILD_FOR}" >&2; exit 1 ;;
+      esac
+      NODE_TARBALL="node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz"
+
+      mkdir -p "$CRAFT_PART_INSTALL/node"
+      tar -xJf "$CRAFT_PART_SRC/${NODE_TARBALL}" \
+        -C "$CRAFT_PART_INSTALL/node" --strip-components=1
+
+      NPM="$CRAFT_PART_INSTALL/node/bin/npm"
+      export npm_config_cache="$CRAFT_PART_BUILD/npm-cache"
+      export npm_config_update_notifier=false
+      "$CRAFT_PART_INSTALL/node/bin/node" "$NPM" install -g \
+        --prefix "$CRAFT_PART_INSTALL/paseo" \
+        --omit=dev --ignore-scripts --no-audit --no-fund \
+        "@getpaseo/cli@${PASEO_VERSION}"
+
+      install -d -m 0755 "$CRAFT_PART_INSTALL/bin"
+      cat > "$CRAFT_PART_INSTALL/bin/paseo" <<'EOF'
+      #!/bin/sh
+      set -eu
+      SDK_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+      exec "$SDK_DIR/node/bin/node" \
+        "$SDK_DIR/paseo/lib/node_modules/@getpaseo/cli/dist/index.js" "$@"
+      EOF
+      chmod 0755 "$CRAFT_PART_INSTALL/bin/paseo"
+
+      # Fail the build early if the bundled CLI cannot start.
+      "$CRAFT_PART_INSTALL/bin/paseo" --version

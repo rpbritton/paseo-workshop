@@ -1,0 +1,63 @@
+#!/bin/bash
+set -eu
+
+# setup-project runs as the workshop user, after /project is mounted.
+sudo systemctl start paseo.service >/dev/null 2>&1 || true
+
+# Wait for the daemon's WebSocket listener. The daemon binds loopback only;
+# hosts reach it through Workshop's SSH access.
+ready=
+for _ in $(seq 1 30); do
+    if timeout 2 bash -c '</dev/tcp/127.0.0.1/6767' 2>/dev/null; then
+        ready=1
+        break
+    fi
+    sleep 1
+done
+
+workshop_name="$(hostname)"
+
+# Prefer the DHCP name Workshop registered for this instance
+# (<workshop>-<project-id>.wp). Reverse lookup is provided by the workshop
+# bridge's DNS. Fall back to hostname -f when that is already fully qualified.
+hostname_fqdn=
+ip="$(hostname -I 2>/dev/null | tr ' ' '\n' | awk '/^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/{print; exit}')"
+if [ -n "$ip" ]; then
+    hostname_fqdn="$(getent hosts "$ip" 2>/dev/null | awk '{print $2}' | head -n1)"
+fi
+if [ -z "$hostname_fqdn" ]; then
+    hostname_fqdn="$(hostname -f 2>/dev/null || true)"
+fi
+case "$hostname_fqdn" in
+    *.*) ;;
+    *) hostname_fqdn= ;;
+esac
+
+if [ -n "$ready" ] && [ -n "$hostname_fqdn" ]; then
+    cat <<EOF
+
+Paseo daemon is running in this workshop.
+
+Add it to Paseo on the host:
+
+  paseo host add 'ssh://workshop@${hostname_fqdn}?daemonPort=6767' --label '${workshop_name}'
+
+Or use Settings -> Add host -> Remote SSH in the Paseo app with:
+
+  ssh://workshop@${hostname_fqdn}?daemonPort=6767
+
+EOF
+elif [ -n "$ready" ]; then
+    cat <<EOF
+
+Paseo daemon is running in this workshop.
+
+Add it to Paseo on the host over SSH. Get this workshop's hostname with
+\`workshop info ${workshop_name}\`, then use:
+
+  ssh://workshop@<hostname from workshop info>?daemonPort=6767
+
+EOF
+else
+    echo "Paseo daemon did not become ready on 127.0.0.1:6767." >&2
+fi

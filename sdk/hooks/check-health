@@ -1,0 +1,21 @@
+#!/bin/bash
+set -eu
+
+if ! systemctl is-active --quiet paseo.service; then
+    workshopctl set-health \
+        --code="paseo-not-running" \
+        error "Paseo daemon is not running. Check: systemctl status paseo"
+    exit 0
+fi
+
+for _ in $(seq 1 10); do
+    if timeout 2 bash -c '</dev/tcp/127.0.0.1/6767' 2>/dev/null; then
+        workshopctl set-health okay
+        exit 0
+    fi
+    sleep 1
+done
+
+workshopctl set-health \
+    --code="paseo-listener-down" \
+    error "Paseo daemon is active but 127.0.0.1:6767 is not listening."

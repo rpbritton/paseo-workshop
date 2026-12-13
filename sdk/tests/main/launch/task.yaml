@@ -1,0 +1,18 @@
+summary: Launch a workshop with the Paseo SDK
+
+prepare: |
+  envsubst '${BASE}' <workshop.yaml.in >workshop.yaml
+  workshop launch
+
+restore: |
+  workshop remove || true
+
+execute: |
+  workshop exec -- paseo --version | MATCH "$PASEO_VERSION"
+  workshop exec -- systemctl is-active --quiet paseo.service
+  workshop exec -- bash -c 'timeout 2 bash -c "</dev/tcp/127.0.0.1/6767"'
+
+debug: |
+  workshop tasks
+  workshop exec -- systemctl status paseo --no-pager || true
+  workshop exec -- journalctl -u paseo --no-pager -n 100 || true
