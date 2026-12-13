@@ -79,8 +79,7 @@ paseo plugin install "$PWD"
 
 - Removal grace is a constant (10 minutes); the poll interval is configurable.
 - Only SSH transport, port 6767, and the `workshop` user.
-- `workshop` and a Paseo CLI must be available. Resolution order: `PASEO_CLI`,
-  the daemon bundle, `/snap/bin/paseo-desktop.paseo`, `/snap/bin/paseo`, then
-  `paseo-desktop.paseo`/`paseo` on `PATH`.
+- `workshop` and a Paseo CLI must be available on the daemon's `PATH`. Set
+  `PASEO_CLI` to override the `paseo` command.
 - The host daemon must itself be reachable by the app; registrations are created
   on the daemon the plugin runs on.

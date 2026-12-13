@@ -1,6 +1,4 @@
 import { execCommand } from "@getpaseo/plugin/server";
-import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
 
 export interface HostRecord {
   registrationId: string;
@@ -29,26 +27,9 @@ export interface HostPatch {
   replaceIdentity?: boolean;
 }
 
-interface Invocation {
-  command: string;
-  prefix: string[];
-}
-
-function invocations(): Invocation[] {
-  const result: Invocation[] = [];
+function commands(): string[] {
   const configured = process.env.PASEO_CLI?.trim();
-  if (configured) result.push({ command: configured, prefix: [] });
-
-  const bundled = join(dirname(process.execPath), "..", "lib", "node_modules", "@getpaseo", "cli", "dist", "index.js");
-  if (existsSync(bundled)) result.push({ command: process.execPath, prefix: [bundled] });
-
-  if (existsSync("/snap/bin/paseo-desktop.paseo")) {
-    result.push({ command: "/snap/bin/paseo-desktop.paseo", prefix: [] });
-  }
-  if (existsSync("/snap/bin/paseo")) result.push({ command: "/snap/bin/paseo", prefix: [] });
-  result.push({ command: "paseo-desktop.paseo", prefix: [] });
-  result.push({ command: "paseo", prefix: [] });
-  return result;
+  return configured ? [configured, "paseo"] : ["paseo"];
 }
 
 function metaArgs(values: Record<string, string>): string[] {
@@ -58,9 +39,9 @@ function metaArgs(values: Record<string, string>): string[] {
 export class PaseoHosts {
   private async run(args: string[]): Promise<void> {
     let lastError: unknown;
-    for (const invocation of invocations()) {
+    for (const command of commands()) {
       try {
-        await execCommand(invocation.command, [...invocation.prefix, ...args], {
+        await execCommand(command, args, {
           timeout: 30_000,
           maxBuffer: 1_000_000,
           env: { ...process.env, NO_COLOR: "1" },
@@ -79,13 +60,13 @@ export class PaseoHosts {
   async list(): Promise<HostRecord[]> {
     let stdout = "";
     let lastError: unknown;
-    for (const invocation of invocations()) {
+    for (const command of commands()) {
       try {
-        const result = await execCommand(
-          invocation.command,
-          [...invocation.prefix, "host", "ls", "--json"],
-          { timeout: 30_000, maxBuffer: 4_000_000, env: { ...process.env, NO_COLOR: "1" } },
-        );
+        const result = await execCommand(command, ["host", "ls", "--json"], {
+          timeout: 30_000,
+          maxBuffer: 4_000_000,
+          env: { ...process.env, NO_COLOR: "1" },
+        });
         stdout = result.stdout;
         break;
       } catch (error) {
