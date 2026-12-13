@@ -1,0 +1,96 @@
+name: Release SDK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - sdk/VERSION
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-sdk
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+      version: ${{ steps.check.outputs.version }}
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: check
+        run: |
+          version="$(tr -d '[:space:]' < sdk/VERSION)"
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "sdk/VERSION is not a semantic version: $version" >&2
+            exit 1
+          fi
+
+          tag="sdk-v${version}"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "Tag $tag already exists; nothing to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  amd64:
+    needs: verify
+    if: needs.verify.outputs.release == 'true'
+    uses: canonical/sdkcraft-actions/.github/workflows/upload.yml@main
+    with:
+      subdirectory: sdk
+      platforms: '["amd64"]'
+      runs-on: '["ubuntu-24.04"]'
+      track: latest
+      risk: edge
+      run-tests: false
+    secrets:
+      SDKCRAFT_STORE_CREDENTIALS: ${{ secrets.SDKCRAFT_STORE_CREDENTIALS }}
+
+  arm64:
+    needs: verify
+    if: needs.verify.outputs.release == 'true'
+    uses: canonical/sdkcraft-actions/.github/workflows/upload.yml@main
+    with:
+      subdirectory: sdk
+      platforms: '["arm64"]'
+      runs-on: '["ubuntu-24.04-arm"]'
+      track: latest
+      risk: edge
+      run-tests: false
+    secrets:
+      SDKCRAFT_STORE_CREDENTIALS: ${{ secrets.SDKCRAFT_STORE_CREDENTIALS }}
+
+  publish-release:
+    needs: [verify, amd64, arm64]
+    if: needs.verify.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Create tag and GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          gh release create "$TAG" \
+            --target "$GITHUB_SHA" \
+            --title "Paseo Workshop SDK $VERSION" \
+            --notes "SDK \`$VERSION\` published to the Workshop SDK Store channel \`latest/edge\`.
+
+          Add it to a workshop:
+
+          \`\`\`yaml
+          sdks:
+            - name: paseo
+          \`\`\`"

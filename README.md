@@ -33,6 +33,22 @@ paseo plugin add git:rpbritton/paseo-workshop:plugin
 The plugin registers running workshops, disables the registration when a
 workshop is stopped, and removes it when the workshop definition is gone.
 
+## Releases
+
+Version bumps are the release trigger; tags are created by CI.
+
+- SDK: change `sdk/VERSION`, merge to `main`. The release workflow publishes
+  every platform to `latest/edge`, then creates the `sdk-vX.Y.Z` tag and
+  GitHub Release. Promote to `latest/stable` with `sdkcraft release` after
+  validation.
+- Plugin: change `plugin/package.json` `version`, merge to `main`. CI runs the
+  checks, then creates the `plugin-vX.Y.Z` tag and GitHub Release.
+
+Existing tags are left alone, so re-running a workflow without a version bump
+is a no-op. To republish the same version, delete its tag/release first.
+
+See `.github/workflows/release-sdk.yml` and `release-plugin.yml`.
+
 ## Reports
 
 See `sdk/README.md` for the SDK contract and `plugin/README.md` for discovery
