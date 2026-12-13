@@ -41,7 +41,7 @@ describe("parseWorkshopInfo", () => {
       project: "/home/me/app",
       hostname: "dev.app.wp",
       status: "ready",
-      sdks: { system: { installed: "(1)" }, paseo: { installed: "(1)" } },
+      sdks: { system: {}, paseo: {} },
     });
   });
 

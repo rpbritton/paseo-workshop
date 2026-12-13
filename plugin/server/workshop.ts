@@ -2,7 +2,6 @@ import { execCommand } from "@getpaseo/plugin/server";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { parse as parseYaml } from "yaml";
 
 const ANSI = /\u001b\[[0-9;]*m/g;
 
@@ -31,6 +30,21 @@ function stripAnsi(value: string): string {
   return value.replace(ANSI, "");
 }
 
+function unquote(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      return JSON.parse(trimmed) as string;
+    } catch {
+      return trimmed.slice(1, -1);
+    }
+  }
+  if (trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1).replaceAll("''", "'");
+  }
+  return trimmed;
+}
+
 /** Parse `workshop list --global --no-headers`. Columns are tabwriter-padded. */
 export function parseGlobalList(stdout: string): WorkshopRow[] {
   const rows: WorkshopRow[] = [];
@@ -52,18 +66,41 @@ export function parseGlobalList(stdout: string): WorkshopRow[] {
 }
 
 export function parseWorkshopInfo(stdout: string, fallbackProject: string, fallbackName: string): WorkshopDetails {
-  const parsed = parseYaml(stripAnsi(stdout)) as Record<string, unknown> | null;
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("workshop info did not return a YAML mapping");
+  let name = fallbackName;
+  let project = fallbackProject;
+  let hostname: string | undefined;
+  let status = "";
+  const sdks: Record<string, unknown> = {};
+  let inSdks = false;
+
+  for (const raw of stripAnsi(stdout).split(/\r?\n/)) {
+    if (!raw.trim()) continue;
+    const indent = raw.length - raw.trimStart().length;
+    const line = raw.trim();
+
+    if (indent === 0) {
+      inSdks = false;
+      const colon = line.indexOf(":");
+      if (colon < 0) continue;
+      const key = line.slice(0, colon);
+      const value = unquote(line.slice(colon + 1));
+      if (key === "name") name = value;
+      else if (key === "project") project = expandHome(value);
+      else if (key === "hostname") hostname = value;
+      else if (key === "status") status = value.toLowerCase();
+      else if (key === "sdks") inSdks = true;
+      continue;
+    }
+
+    if (inSdks && indent === 2) {
+      const colon = line.indexOf(":");
+      if (colon <= 0) continue;
+      const sdkName = line.slice(0, colon);
+      if (line.slice(colon + 1).trim() === "") sdks[sdkName] = {};
+    }
   }
-  const sdks = parsed.sdks;
-  return {
-    name: typeof parsed.name === "string" ? parsed.name : fallbackName,
-    project: typeof parsed.project === "string" ? expandHome(parsed.project) : fallbackProject,
-    hostname: typeof parsed.hostname === "string" ? parsed.hostname : undefined,
-    status: typeof parsed.status === "string" ? parsed.status.toLowerCase() : "",
-    sdks: sdks && typeof sdks === "object" && !Array.isArray(sdks) ? (sdks as Record<string, unknown>) : {},
-  };
+
+  return { name, project, hostname, status, sdks };
 }
 
 export class WorkshopCli {

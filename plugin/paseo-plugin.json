@@ -4,14 +4,5 @@
   "description": "Registers running Workshop workshops as SSH hosts on this daemon.",
   "requirements": {
     "paseo": ">=0.21.0"
-  },
-  "build": [
-    [
-      "npm",
-      "ci",
-      "--omit=dev",
-      "--ignore-scripts",
-      "--legacy-peer-deps"
-    ]
-  ]
+  }
 }

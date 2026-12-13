@@ -1,16 +1,13 @@
-import type { HostSummary, HostUpdate, PaseoApi } from "@getpaseo/client";
-import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { PluginSettings } from "@getpaseo/plugin/server";
 import { basename } from "node:path";
-import { connectLocalApi, defaultPaseoHome } from "./local-api";
 import { settingsDefinition } from "../shared/settings";
+import { PaseoHosts, type HostPatch, type HostRecord } from "./hosts";
 import { WorkshopCli, type WorkshopDetails } from "./workshop";
 
 const MANAGED_BY = "paseo-workshop";
 const DEFAULT_INTERVAL_MS = 15_000;
 const DEFAULT_REMOVE_AFTER_MS = 10 * 60_000;
 const DEFAULT_DAEMON_PORT = 6767;
-const APP_VERSION = "0.1.0";
 
 export interface SyncResult {
   workshops: number;
@@ -18,7 +15,7 @@ export interface SyncResult {
 }
 
 interface DesiredHost {
-  sourceKey: string;
+  key: string;
   project: string;
   name: string;
   label: string;
@@ -44,28 +41,25 @@ function messageOf(error: unknown): string {
 
 export class WorkshopRuntime {
   private readonly cli: WorkshopCli;
-  private readonly paseoHome: string;
-  private intervalMs: number;
+  private readonly hosts: PaseoHosts;
   private readonly removeAfterMs: number;
   private readonly daemonPort: number;
+  private intervalMs: number;
   private timer?: NodeJS.Timeout;
-  private settings?: PluginSettings<typeof settingsDefinition.schema>;
-  private unsubscribeSettings?: () => void;
   private stopped = false;
   private running?: Promise<SyncResult>;
-  private api?: PaseoApi;
-  private client?: DaemonClient;
-  private connecting?: Promise<PaseoApi>;
+  private settings?: PluginSettings<typeof settingsDefinition.schema>;
+  private unsubscribeSettings?: () => void;
 
   constructor(options: {
     cli?: WorkshopCli;
-    paseoHome?: string;
+    hosts?: PaseoHosts;
     intervalMs?: number;
     removeAfterMs?: number;
     daemonPort?: number;
   } = {}) {
     this.cli = options.cli ?? new WorkshopCli();
-    this.paseoHome = options.paseoHome ?? defaultPaseoHome();
+    this.hosts = options.hosts ?? new PaseoHosts();
     this.intervalMs = options.intervalMs ?? DEFAULT_INTERVAL_MS;
     this.removeAfterMs = options.removeAfterMs ?? DEFAULT_REMOVE_AFTER_MS;
     this.daemonPort = options.daemonPort ?? DEFAULT_DAEMON_PORT;
@@ -90,7 +84,6 @@ export class WorkshopRuntime {
     this.unsubscribeSettings?.();
     this.unsubscribeSettings = undefined;
     clearInterval(this.timer);
-    await this.disposeApi();
   }
 
   async syncNow(): Promise<SyncResult> {
@@ -126,32 +119,6 @@ export class WorkshopRuntime {
     this.timer.unref?.();
   }
 
-  private async disposeApi(): Promise<void> {
-    const api = this.api;
-    const client = this.client;
-    this.api = undefined;
-    this.client = undefined;
-    this.connecting = undefined;
-    await api?.dispose().catch(() => {});
-    await client?.close().catch(() => {});
-  }
-
-  private async ensureApi(): Promise<PaseoApi> {
-    if (this.api) return this.api;
-    if (!this.connecting) {
-      this.connecting = connectLocalApi(this.paseoHome, APP_VERSION)
-        .then(({ api, client }) => {
-          this.api = api;
-          this.client = client;
-          return api;
-        })
-        .finally(() => {
-          this.connecting = undefined;
-        });
-    }
-    return this.connecting;
-  }
-
   private sync(): Promise<SyncResult> {
     if (this.running) return this.running;
     this.running = this.syncOnce().finally(() => {
@@ -161,10 +128,15 @@ export class WorkshopRuntime {
   }
 
   private async syncOnce(): Promise<SyncResult> {
-    const api = await this.ensureApi();
-    const [rows, directory] = await Promise.all([this.cli.listGlobal(), api.hosts.list()]);
-    const existing = directory.hosts.filter((host) => host.metadata["managed-by"] === MANAGED_BY);
-    const byKey = new Map(existing.map((host) => [host.source.key, host]));
+    const [rows, hosts] = await Promise.all([this.cli.listGlobal(), this.hosts.list()]);
+    const existing = hosts.filter((host) => host.metadata["managed-by"] === MANAGED_BY);
+    const byKey = new Map<string, HostRecord>();
+    for (const host of existing) {
+      const project = host.metadata["workshop-project"];
+      const name = host.metadata["workshop-name"];
+      if (project && name) byKey.set(this.key(project, name), host);
+    }
+
     const desired = new Map<string, DesiredHost>();
     const seen = new Set<string>();
 
@@ -179,7 +151,7 @@ export class WorkshopRuntime {
       }
 
       const project = info.project ?? row.project;
-      const key = this.sourceKey(project, row.name);
+      const key = this.key(project, row.name);
       seen.add(key);
       const state = info.status || row.status;
       const enabled = (state === "ready" || state === "waiting") && hasPaseo(info);
@@ -187,7 +159,7 @@ export class WorkshopRuntime {
 
       if (!hasPaseo(info) && !byKey.has(key)) continue;
       desired.set(key, {
-        sourceKey: key,
+        key,
         project,
         name: row.name,
         label: `${basename(project)}/${row.name}`,
@@ -198,10 +170,11 @@ export class WorkshopRuntime {
     }
 
     for (const host of existing) {
-      if (seen.has(host.source.key)) continue;
       const project = host.metadata["workshop-project"];
       const name = host.metadata["workshop-name"];
       if (!project || !name) continue;
+      const key = this.key(project, name);
+      if (seen.has(key)) continue;
 
       let info: WorkshopDetails | undefined;
       let gone = false;
@@ -222,7 +195,7 @@ export class WorkshopRuntime {
       }
 
       if (gone) {
-        await this.handleMissing(api, host);
+        await this.handleMissing(host);
         continue;
       }
       if (!info) continue;
@@ -230,8 +203,8 @@ export class WorkshopRuntime {
       const state = info.status;
       const enabled = (state === "ready" || state === "waiting") && hasPaseo(info);
       const infoProject = info.project ?? project;
-      desired.set(host.source.key, {
-        sourceKey: host.source.key,
+      desired.set(key, {
+        key,
         project: infoProject,
         name,
         label: `${basename(infoProject)}/${name}`,
@@ -242,43 +215,45 @@ export class WorkshopRuntime {
     }
 
     for (const target of desired.values()) {
-      await this.apply(api, byKey.get(target.sourceKey), target);
+      await this.apply(byKey.get(target.key), target);
     }
 
     return {
       workshops: rows.length,
-      managed: directory.hosts.filter((host) => host.metadata["managed-by"] === MANAGED_BY).length,
+      managed: hosts.filter((host) => host.metadata["managed-by"] === MANAGED_BY).length,
     };
   }
 
-  private async handleMissing(api: PaseoApi, host: HostSummary): Promise<void> {
+  private async handleMissing(host: HostRecord): Promise<void> {
     const missingSince = host.metadata["missing-since"];
     const since = missingSince ? Date.parse(missingSince) : Number.NaN;
     if (Number.isFinite(since) && Date.now() - since > this.removeAfterMs) {
-      await api.hosts.remove(host.registrationId);
+      await this.hosts.remove(host.registrationId);
       this.log(`removed ${host.metadata["workshop-name"] ?? host.registrationId} (workshop gone)`);
       return;
     }
 
-    const metadata: Record<string, string> = {
-      ...host.metadata,
+    const setMetadata: Record<string, string> = {
       "managed-by": MANAGED_BY,
       "workshop-state": "missing",
-      "missing-since": Number.isFinite(since) ? missingSince! : new Date().toISOString(),
     };
-    if (host.enabled) metadata["disabled-by"] = "plugin";
-    const patch: HostUpdate = {};
-    if (JSON.stringify(metadata) !== JSON.stringify(host.metadata)) patch.metadata = metadata;
+    if (!missingSince) setMetadata["missing-since"] = new Date().toISOString();
+    if (host.enabled) setMetadata["disabled-by"] = "plugin";
+
+    const patch: HostPatch = {};
+    if (Object.entries(setMetadata).some(([key, value]) => host.metadata[key] !== value)) {
+      patch.setMetadata = setMetadata;
+    }
     if (host.enabled) patch.enabled = false;
-    if (patch.metadata || patch.enabled !== undefined) {
-      await this.updateHost(api, host, patch);
+    if (patch.setMetadata || patch.enabled !== undefined) {
+      await this.updateHost(host, patch);
     }
   }
 
-  private async apply(api: PaseoApi, host: HostSummary | undefined, target: DesiredHost): Promise<void> {
+  private async apply(host: HostRecord | undefined, target: DesiredHost): Promise<void> {
     if (!host) {
       if (!target.enabled || !target.hostname) return;
-      await api.hosts.add({
+      await this.hosts.add({
         connection: this.connection(target.hostname),
         label: target.label,
         metadata: {
@@ -288,45 +263,49 @@ export class WorkshopRuntime {
           "workshop-hostname": target.hostname,
           "workshop-state": target.state,
         },
-        sourceKey: target.sourceKey,
       });
       return;
     }
 
-    const metadata: Record<string, string> = {
-      ...host.metadata,
+    const setMetadata: Record<string, string> = {
       "managed-by": MANAGED_BY,
       "workshop-project": target.project,
       "workshop-name": target.name,
       "workshop-state": target.state,
     };
-    delete metadata["missing-since"];
-    if (target.hostname) metadata["workshop-hostname"] = target.hostname;
-    if (target.enabled) delete metadata["disabled-by"];
+    if (target.hostname) setMetadata["workshop-hostname"] = target.hostname;
+    for (const key of Object.keys(setMetadata)) {
+      if (host.metadata[key] === setMetadata[key]) delete setMetadata[key];
+    }
 
-    const patch: HostUpdate = {};
+    const removeMetadata: string[] = [];
+    if (host.metadata["missing-since"] !== undefined) removeMetadata.push("missing-since");
+    if (target.enabled && host.metadata["disabled-by"] !== undefined) removeMetadata.push("disabled-by");
+
+    const patch: HostPatch = {};
     if (target.hostname && target.hostname !== host.metadata["workshop-hostname"]) {
       patch.connection = this.connection(target.hostname);
     }
     if (!target.enabled && host.enabled) {
       patch.enabled = false;
-      metadata["disabled-by"] = "plugin";
+      setMetadata["disabled-by"] = "plugin";
     } else if (target.enabled && !host.enabled && host.metadata["disabled-by"] === "plugin") {
       patch.enabled = true;
     }
-    if (JSON.stringify(metadata) !== JSON.stringify(host.metadata)) patch.metadata = metadata;
+    if (Object.keys(setMetadata).length > 0) patch.setMetadata = setMetadata;
+    if (removeMetadata.length > 0) patch.removeMetadata = removeMetadata;
 
-    if (patch.connection !== undefined || patch.enabled !== undefined || patch.metadata !== undefined) {
-      await this.updateHost(api, host, patch);
+    if (patch.connection || patch.enabled !== undefined || patch.setMetadata || patch.removeMetadata) {
+      await this.updateHost(host, patch);
     }
   }
 
-  private async updateHost(api: PaseoApi, host: HostSummary, patch: HostUpdate): Promise<void> {
+  private async updateHost(host: HostRecord, patch: HostPatch): Promise<void> {
     try {
-      await api.hosts.update(host.registrationId, patch);
+      await this.hosts.update(host.registrationId, patch);
     } catch (error) {
       if (patch.connection && isIdentityError(error)) {
-        await api.hosts.update(host.registrationId, { ...patch, replaceIdentity: true });
+        await this.hosts.update(host.registrationId, { ...patch, replaceIdentity: true });
         return;
       }
       throw error;
@@ -337,8 +316,8 @@ export class WorkshopRuntime {
     return `ssh://workshop@${hostname}?daemonPort=${this.daemonPort}`;
   }
 
-  private sourceKey(project: string, name: string): string {
-    return `workshop:${project}:${name}`;
+  private key(project: string, name: string): string {
+    return `${project}\u0000${name}`;
   }
 
   private log(message: string): void {
