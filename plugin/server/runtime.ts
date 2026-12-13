@@ -283,8 +283,15 @@ export class WorkshopRuntime {
     if (target.enabled && host.metadata["disabled-by"] !== undefined) removeMetadata.push("disabled-by");
 
     const patch: HostPatch = {};
-    if (target.hostname && target.hostname !== host.metadata["workshop-hostname"]) {
+    const identityMismatch = target.enabled && host.error?.code === "server_id_mismatch";
+    if (target.hostname && (target.hostname !== host.metadata["workshop-hostname"] || identityMismatch)) {
       patch.connection = this.connection(target.hostname);
+    }
+    if (identityMismatch) {
+      // A refresh can recreate the daemon with a new server id even though the
+      // SSH target is unchanged. Paseo treats that as a terminal identity error,
+      // so replace the identity for a host this plugin owns.
+      patch.replaceIdentity = true;
     }
     if (!target.enabled && host.enabled) {
       patch.enabled = false;
