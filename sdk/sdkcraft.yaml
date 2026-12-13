@@ -12,6 +12,15 @@ website: https://github.com/rpbritton/paseo-workshop
 source-code: https://github.com/rpbritton/paseo-workshop
 issues: https://github.com/rpbritton/paseo-workshop/issues
 
+plugs:
+  paseo-home:
+    interface: mount
+    workshop-target: /home/workshop/.paseo
+    # When the SDK switches to the paseo snap, its wrapper keeps state under
+    # ~/snap/paseo/common/paseo instead of ~/.paseo. Either retarget this
+    # mount then, or set PASEO_HOME=/home/workshop/.paseo in the unit to keep
+    # using this host-backed directory.
+
 platforms:
   ubuntu@22.04:amd64:
   ubuntu@22.04:arm64:

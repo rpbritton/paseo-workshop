@@ -1,7 +1,9 @@
 #!/bin/bash
 set -eu
 
-# setup-project runs as the workshop user, after /project is mounted.
+# setup-project runs as the workshop user, after /project and the SDK mounts
+# are connected. Start Paseo only now so ~/.paseo is the host-backed mount,
+# not a directory in the container rootfs.
 sudo systemctl start paseo.service >/dev/null 2>&1 || true
 
 # Wait for the daemon's WebSocket listener. The daemon binds loopback only;

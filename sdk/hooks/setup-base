@@ -16,7 +16,9 @@ if ! command -v git >/dev/null 2>&1; then
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git
 fi
 
-# The daemon runs as the workshop user. Keep its state private to that user.
+# The daemon runs as the workshop user. The paseo-home mount is connected
+# before setup-project; create the target now so the unit condition is
+# meaningful if the mount is missing.
 install -d -o workshop -g workshop -m 0700 /home/workshop/.paseo
 
 cat > /etc/systemd/system/paseo.service <<'EOF'
@@ -24,6 +26,11 @@ cat > /etc/systemd/system/paseo.service <<'EOF'
 Description=Paseo daemon
 After=network-online.target
 Wants=network-online.target
+# paseo-home is a Workshop mount. On a fresh launch/refresh it is connected
+# after this unit is installed, so do not start before it exists. setup-project
+# starts the service after the mount is live; an enabled unit also starts on a
+# later workshop boot, when LXD mounts the device before init.
+ConditionPathIsMountPoint=/home/workshop/.paseo
 
 [Service]
 Type=simple
@@ -48,9 +55,10 @@ EOF
 # Once a paseo snap is published, prefer it here:
 #   snap install paseo --classic
 # and change the unit's ExecStart to `/snap/bin/paseo daemon run`.
+# The snap wrapper defaults PASEO_HOME to ~/snap/paseo/common/paseo; either
+# retarget the paseo-home mount or set PASEO_HOME=/home/workshop/.paseo above.
 # The bundled npm CLI remains the fallback until then.
 
 systemctl daemon-reload
 systemctl enable paseo.service
-# Do not make launch fail here: check-health reports a daemon that cannot start.
-systemctl start paseo.service || true
+# Started from setup-project, after the paseo-home mount is connected.

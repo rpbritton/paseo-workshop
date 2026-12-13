@@ -45,7 +45,14 @@ on the daemon the app is connected to.
   `PASEO_LISTEN=127.0.0.1:6767`.
 - A login-shell `PATH` entry so agents and terminals find `paseo`.
 
-`save-state` and `restore-state` preserve `~/.paseo` across workshop refreshes.
+A `paseo-home` mount backs `~/.paseo` with a Workshop-managed host directory.
+It survives workshop refresh and SDK updates, so Paseo settings, workspaces,
+sessions, and worktrees are not lost when the container is rebuilt. Like omp's
+`omp-home`, it is per workshop and starts empty for a newly created workshop.
+
+When the SDK switches to the Paseo snap, that wrapper defaults `PASEO_HOME` to
+`~/snap/paseo/common/paseo`. Retarget the `paseo-home` mount then, or set
+`PASEO_HOME=/home/workshop/.paseo` in the unit to keep using this mount.
 
 ## Registration is host-side
 
