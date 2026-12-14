@@ -128,6 +128,24 @@ export class WorkshopCli {
     return parseWorkshopInfo(stdout, project, name);
   }
 
+  async start(project: string, name: string): Promise<void> {
+    await execCommand(this.command, ["start", name], {
+      cwd: expandHome(project),
+      timeout: 120_000,
+      maxBuffer: 1_000_000,
+      env: this.env(),
+    });
+  }
+
+  async stop(project: string, name: string): Promise<void> {
+    await execCommand(this.command, ["stop", name], {
+      cwd: expandHome(project),
+      timeout: 120_000,
+      maxBuffer: 1_000_000,
+      env: this.env(),
+    });
+  }
+
   projectExists(project: string): boolean {
     return existsSync(expandHome(project));
   }

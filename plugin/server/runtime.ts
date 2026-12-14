@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import { settingsDefinition } from "../shared/settings";
 import { PaseoHosts, type HostPatch, type HostRecord } from "./hosts";
 import { WorkshopCli, type WorkshopDetails } from "./workshop";
+import type { WorkshopView } from "../shared/rpc";
 
 const MANAGED_BY = "paseo-workshop";
 const DEFAULT_INTERVAL_MS = 15_000;
@@ -88,6 +89,101 @@ export class WorkshopRuntime {
 
   async syncNow(): Promise<SyncResult> {
     return this.sync();
+  }
+
+  async listWorkshops(): Promise<WorkshopView[]> {
+    const [rows, hosts] = await Promise.all([this.cli.listGlobal(), this.hosts.list()]);
+    const workshops: WorkshopView[] = [];
+
+    for (const row of rows) {
+      if (row.status === "pending") continue;
+      let info: WorkshopDetails;
+      try {
+        info = await this.cli.info(row.project, row.name);
+      } catch {
+        continue;
+      }
+
+      const project = info.project ?? row.project;
+      const host = hosts.find(
+        (entry) =>
+          entry.metadata["managed-by"] === MANAGED_BY &&
+          entry.metadata["workshop-project"] === project &&
+          entry.metadata["workshop-name"] === row.name,
+      );
+      if (!hasPaseo(info) && !host) continue;
+
+      workshops.push({
+        name: row.name,
+        project,
+        label: `${basename(project)}/${row.name}`,
+        status: info.status || row.status,
+        hostname: info.hostname,
+        host: host
+          ? {
+              registrationId: host.registrationId,
+              enabled: host.enabled,
+              status: host.status,
+              disabledBy: host.metadata["disabled-by"],
+              mode: host.metadata["host-mode"],
+            }
+          : undefined,
+      });
+    }
+
+    return workshops;
+  }
+
+  async runWorkshopAction(
+    project: string,
+    name: string,
+    action: "start" | "stop",
+  ): Promise<void> {
+    if (action === "start") {
+      await this.cli.start(project, name);
+    } else {
+      await this.cli.stop(project, name);
+    }
+    await this.sync();
+  }
+
+  async setHostEnabled(registrationId: string, enabled: boolean): Promise<void> {
+    const hosts = await this.hosts.list();
+    const host = hosts.find(
+      (entry) =>
+        entry.registrationId === registrationId &&
+        entry.metadata["managed-by"] === MANAGED_BY,
+    );
+    if (!host) throw new Error(`host ${registrationId} is not managed by paseo-workshop`);
+
+    if (enabled) {
+      await this.hosts.update(registrationId, {
+        setMetadata: { "host-mode": "enabled" },
+        removeMetadata: ["disabled-by"],
+      });
+      await this.hosts.setEnabled(registrationId, true);
+    } else {
+      await this.hosts.update(registrationId, {
+        setMetadata: { "host-mode": "disabled", "disabled-by": "user" },
+      });
+      await this.hosts.setEnabled(registrationId, false);
+    }
+    await this.sync();
+  }
+
+  async setHostAuto(registrationId: string): Promise<void> {
+    const hosts = await this.hosts.list();
+    const host = hosts.find(
+      (entry) =>
+        entry.registrationId === registrationId &&
+        entry.metadata["managed-by"] === MANAGED_BY,
+    );
+    if (!host) throw new Error(`host ${registrationId} is not managed by paseo-workshop`);
+
+    await this.hosts.update(registrationId, {
+      removeMetadata: ["host-mode", "disabled-by"],
+    });
+    await this.sync();
   }
 
   private async configuredInterval(): Promise<number> {
@@ -278,12 +374,18 @@ export class WorkshopRuntime {
       if (host.metadata[key] === setMetadata[key]) delete setMetadata[key];
     }
 
+    const hostMode = host.metadata["host-mode"];
+    const wantEnabled =
+      hostMode === "enabled" ? true : hostMode === "disabled" ? false : target.enabled;
+
     const removeMetadata: string[] = [];
     if (host.metadata["missing-since"] !== undefined) removeMetadata.push("missing-since");
-    if (target.enabled && host.metadata["disabled-by"] !== undefined) removeMetadata.push("disabled-by");
+    if (wantEnabled && host.metadata["disabled-by"] !== undefined) {
+      removeMetadata.push("disabled-by");
+    }
 
     const patch: HostPatch = {};
-    const identityMismatch = target.enabled && host.error?.code === "server_id_mismatch";
+    const identityMismatch = wantEnabled && host.error?.code === "server_id_mismatch";
     if (target.hostname && (target.hostname !== host.metadata["workshop-hostname"] || identityMismatch)) {
       patch.connection = this.connection(target.hostname);
     }
@@ -293,10 +395,10 @@ export class WorkshopRuntime {
       // so replace the identity for a host this plugin owns.
       patch.replaceIdentity = true;
     }
-    if (!target.enabled && host.enabled) {
+    if (!wantEnabled && host.enabled) {
       patch.enabled = false;
-      setMetadata["disabled-by"] = "plugin";
-    } else if (target.enabled && !host.enabled && host.metadata["disabled-by"] === "plugin") {
+      setMetadata["disabled-by"] = hostMode === "disabled" ? "user" : "plugin";
+    } else if (wantEnabled && !host.enabled) {
       patch.enabled = true;
     }
     if (Object.keys(setMetadata).length > 0) patch.setMetadata = setMetadata;

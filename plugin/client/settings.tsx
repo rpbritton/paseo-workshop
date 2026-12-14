@@ -3,6 +3,7 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import { useRpc, useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { syncNowRpc } from "../shared/rpc";
 import { settingsDefinition } from "../shared/settings";
+import { WorkshopList } from "./workshops";
 
 export function WorkshopSettings({ theme, layout }: PluginSurfaceProps) {
   const settings = useSettings(settingsDefinition);
@@ -98,6 +99,8 @@ export function WorkshopSettings({ theme, layout }: PluginSurfaceProps) {
         Automatically registers running Workshop workshops on this daemon as SSH hosts. Changes
         apply to this daemon only.
       </Text>
+
+      <WorkshopList theme={theme} layout={layout} />
 
       <Text style={styles.label}>Poll interval (seconds)</Text>
       <TextInput

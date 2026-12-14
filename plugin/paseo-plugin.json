@@ -1,7 +1,7 @@
 {
   "id": "paseo-workshop",
   "name": "Paseo Workshop",
-  "description": "Registers running Workshop workshops as SSH hosts on this daemon.",
+  "description": "Registers Workshop workshops as SSH hosts and controls their start, stop, and host state.",
   "requirements": {
     "paseo": ">=0.21.0"
   }

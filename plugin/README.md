@@ -57,6 +57,16 @@ Under **Settings → Plugins → Paseo Workshop**:
 - **Poll interval** — seconds between checks, 5–3600, default 15. Saved per host
   and applied without a daemon restart.
 - **Refresh now** — runs one discovery/reconcile pass immediately.
+- **Workshops** — lists Paseo workshops with **Start workshop** / **Stop
+  workshop** and **Enable host** / **Disable host** controls.
+- **Reload** — refreshes the workshop list without waiting for the poll timer.
+
+Disabling or enabling a host is a manual override and persists across workshop
+state changes. A manually enabled host stays enabled even while its workshop is
+stopped, so it shows as offline rather than disappearing. **Auto** removes the
+override and returns the host to plugin management. Starting a stopped workshop
+is useful from the desktop or phone: once it is ready, an auto-managed host is
+registered or re-enabled.
 
 ## Install
 
@@ -78,6 +88,8 @@ paseo plugin install "$PWD"
 ## Limits
 
 - Removal grace is a constant (10 minutes); the poll interval is configurable.
+- Start/stop runs the `workshop` CLI on the daemon host. It cannot create a
+  workshop definition or manage a workshop whose project directory is gone.
 - Only SSH transport, port 6767, and the `workshop` user.
 - `workshop` and a Paseo CLI must be available on the daemon's `PATH`. Set
   `PASEO_CLI` to override the `paseo` command.

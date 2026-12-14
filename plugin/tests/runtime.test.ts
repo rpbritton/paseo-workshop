@@ -23,7 +23,7 @@ function host(overrides: Partial<HostRecord> = {}): HostRecord {
   };
 }
 
-function cli(): WorkshopCli {
+function fakeCli(): WorkshopCli {
   return {
     listGlobal: async () => [
       { project: "/home/me/app", name: "dev", status: "ready", notes: "-" },
@@ -49,7 +49,7 @@ describe("WorkshopRuntime identity recovery", () => {
       },
     };
     const runtime = new WorkshopRuntime({
-      cli: cli(),
+      cli: fakeCli(),
       hosts: hosts as never,
     });
 
@@ -64,5 +64,117 @@ describe("WorkshopRuntime identity recovery", () => {
         },
       },
     ]);
+  });
+});
+
+function healthyHost(overrides: Partial<HostRecord> = {}): HostRecord {
+  return host({
+    status: "online",
+    error: null,
+    ...overrides,
+    metadata: {
+      ...host().metadata,
+      ...(overrides.metadata ?? {}),
+    },
+  });
+}
+
+function actionMocks(initial: HostRecord = healthyHost()) {
+  const updates: Array<{ id: string; patch: Record<string, unknown> }> = [];
+  const enabled: Array<{ id: string; enabled: boolean }> = [];
+  const calls: string[] = [];
+  const hosts = {
+    list: async () => [initial],
+    update: async (id: string, patch: Record<string, unknown>) => {
+      updates.push({ id, patch });
+      const next = { ...initial, ...(patch as Partial<HostRecord>) };
+      const setMetadata = patch.setMetadata as Record<string, string> | undefined;
+      const removeMetadata = patch.removeMetadata as string[] | undefined;
+      if (setMetadata) next.metadata = { ...next.metadata, ...setMetadata };
+      if (removeMetadata) {
+        next.metadata = { ...next.metadata };
+        for (const key of removeMetadata) delete next.metadata[key];
+      }
+      initial = next;
+    },
+    setEnabled: async (id: string, value: boolean) => {
+      enabled.push({ id, enabled: value });
+      initial = { ...initial, enabled: value };
+    },
+  };
+  const cli = {
+    ...fakeCli(),
+    start: async () => { calls.push("start"); },
+    stop: async () => { calls.push("stop"); },
+  } as unknown as WorkshopCli;
+  return { hosts, cli, updates, enabled, calls };
+}
+
+describe("WorkshopRuntime workshop controls", () => {
+  it("lists managed workshops with their host registration", async () => {
+    const { hosts, cli } = actionMocks();
+    const runtime = new WorkshopRuntime({ cli, hosts: hosts as never });
+
+    await expect(runtime.listWorkshops()).resolves.toEqual([
+      {
+        name: "dev",
+        project: "/home/me/app",
+        label: "app/dev",
+        status: "ready",
+        hostname: "dev.app.wp",
+        host: {
+          registrationId: "reg-1",
+          enabled: true,
+          status: "online",
+          disabledBy: undefined,
+          mode: undefined,
+        },
+      },
+    ]);
+  });
+
+  it("starts a workshop through the CLI and resyncs", async () => {
+    const { hosts, cli, calls } = actionMocks();
+    const runtime = new WorkshopRuntime({ cli, hosts: hosts as never });
+
+    await runtime.runWorkshopAction("/home/me/app", "dev", "start");
+
+    expect(calls).toEqual(["start"]);
+  });
+
+  it("marks a host as user-disabled so sync does not re-enable it", async () => {
+    const hostRecord = healthyHost({ enabled: true });
+    const { hosts, cli, updates, enabled } = actionMocks(hostRecord);
+    const runtime = new WorkshopRuntime({ cli, hosts: hosts as never });
+
+    await runtime.setHostEnabled("reg-1", false);
+
+    expect(updates).toContainEqual({
+      id: "reg-1",
+      patch: {
+        setMetadata: { "host-mode": "disabled", "disabled-by": "user" },
+      },
+    });
+    expect(enabled).toEqual([{ id: "reg-1", enabled: false }]);
+  });
+});
+
+describe("WorkshopRuntime host auto mode", () => {
+  it("removes a manual host override and lets sync manage the host again", async () => {
+    const hostRecord = healthyHost({
+      metadata: {
+        "host-mode": "disabled",
+        "disabled-by": "user",
+      },
+    });
+    const { hosts, cli, updates } = actionMocks(hostRecord);
+    const runtime = new WorkshopRuntime({ cli, hosts: hosts as never });
+
+    await runtime.setHostAuto("reg-1");
+
+    expect(updates).toContainEqual({
+      id: "reg-1",
+      patch: { removeMetadata: ["host-mode", "disabled-by"] },
+    });
   });
 });

@@ -34,11 +34,16 @@ loopback only, and the host reaches it through Workshop's SSH transport.
 
 - **Poll interval**: seconds between checks, default 15, range 5 to 3600.
 - **Refresh now**: runs one discovery and registration pass immediately.
+- **Workshops**: lists Paseo workshops with start/stop and host enable/disable
+  controls. This makes it possible to start a stopped workshop from the app,
+  including on a phone. Host enable and disable are manual overrides: a disabled
+  host stays disabled, and an enabled host stays enabled even while its workshop
+  is stopped. Auto returns a host to plugin management.
 
 ## Limits
 
-- One registration per workshop; the plugin does not start, stop, or create
-  workshops.
+- One registration per workshop. Start/stop uses the host's `workshop` CLI; it
+  cannot create a workshop definition.
 - A workshop that is stopped is disabled, not removed.
 - Deleting a workshop definition removes its registration after the grace period.
 - The plugin manages the daemon's connected-host registry. Removing an entry
