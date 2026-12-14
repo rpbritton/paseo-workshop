@@ -1,6 +1,6 @@
 {
   "name": "paseo-workshop",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "description": "Paseo plugin that registers Workshop workshops as SSH hosts",

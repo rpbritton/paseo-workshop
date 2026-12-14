@@ -1,4 +1,5 @@
 name: Release plugin
+run-name: Release plugin
 
 on:
   push:

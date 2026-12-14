@@ -1,4 +1,5 @@
 name: Release SDK
+run-name: Release SDK
 
 on:
   push:
