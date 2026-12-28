@@ -3,10 +3,8 @@ run-name: Release plugin
 
 on:
   push:
-    branches: [main]
-    paths:
-      - plugin/package.json
-  workflow_dispatch:
+    tags:
+      - 'plugin-v*'
 
 permissions:
   contents: write
@@ -34,34 +32,30 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
-      - name: Check version and tag
+      - name: Check version
         id: check
         run: |
-          version="$(node -p "require('./package.json').version")"
-          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
-            echo "plugin/package.json version is not semantic: $version" >&2
+          tag="${GITHUB_REF_NAME}"
+          version="${tag#plugin-v}"
+          if [ "$tag" = "$version" ] || [ -z "$version" ]; then
+            echo "Tag $tag is not a plugin-vX.Y.Z tag." >&2
             exit 1
           fi
-
-          tag="plugin-v${version}"
-          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-            echo "Tag $tag already exists; nothing to release."
-            echo "release=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "release=true" >> "$GITHUB_OUTPUT"
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "Tag $tag does not contain a semantic version." >&2
+            exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Create tag and GitHub Release
-        if: steps.check.outputs.release == 'true'
+      - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.check.outputs.version }}
           TAG: ${{ steps.check.outputs.tag }}
         run: |
           gh release create "$TAG" \
-            --target "$GITHUB_SHA" \
+            --verify-tag \
             --title "Paseo Workshop plugin $VERSION" \
             --notes "Install on a Paseo daemon:
 
@@ -70,7 +64,6 @@ jobs:
           \`\`\`"
 
       - name: Open plugin registry update issue
-        if: steps.check.outputs.release == 'true'
         env:
           REGISTRY_TOKEN: ${{ secrets.PLUGIN_REGISTRY_TOKEN }}
           VERSION: ${{ steps.check.outputs.version }}

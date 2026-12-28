@@ -33,9 +33,20 @@ parts:
     build-packages:
       - ca-certificates
       - curl
+      - git
       - xz-utils
     override-pull: |
-      VERSION="$(cat "$CRAFT_PROJECT_DIR/VERSION")"
+      VERSION="${GITHUB_REF_NAME:-}"
+      case "$VERSION" in
+        sdk-v*) VERSION="${VERSION#sdk-v}" ;;
+        *) VERSION="" ;;
+      esac
+      if [ -z "$VERSION" ]; then
+        VERSION="$(git -C "$CRAFT_PROJECT_DIR" describe --tags --exact-match --match 'sdk-v*' 2>/dev/null | sed 's/^sdk-v//' || true)"
+      fi
+      if [ -z "$VERSION" ]; then
+        VERSION="0.0.0+git$(git -C "$CRAFT_PROJECT_DIR" rev-parse --short=7 HEAD 2>/dev/null || echo local)"
+      fi
       craftctl set version="$VERSION"
 
       NODE_VERSION="22.24.0"

@@ -33,7 +33,6 @@ works, and manual registration remains available.
 - [Plugin overview](plugin/OVERVIEW.md)
 - [Plugin behavior and setup](plugin/README.md)
 
-Version bumps in `sdk/VERSION` or `plugin/package.json` release the corresponding
-component and create its tag. Plugin releases also open an update issue in
-`getpaseo/plugins`; set the `PLUGIN_REGISTRY_TOKEN` repository secret with
-`issues: write` access there. See `.github/workflows/`.
+Release by pushing an `sdk-vX.Y.Z` tag or a `plugin-vX.Y.Z` tag. Plugin tags also
+open an update issue in `getpaseo/plugins`; set the `PLUGIN_REGISTRY_TOKEN`
+repository secret with `issues: write` access there. See `.github/workflows/`.
