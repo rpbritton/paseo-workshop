@@ -68,31 +68,3 @@ jobs:
           \`\`\`sh
           paseo plugin add git:rpbritton/paseo-workshop:plugin --ref $TAG
           \`\`\`"
-
-      - name: Open plugin registry update issue
-        if: steps.check.outputs.release == 'true'
-        env:
-          REGISTRY_TOKEN: ${{ secrets.PLUGIN_REGISTRY_TOKEN }}
-          TAG: ${{ steps.check.outputs.tag }}
-        run: |
-          if [ -z "$REGISTRY_TOKEN" ]; then
-            echo "Set the PLUGIN_REGISTRY_TOKEN repository secret (issues: write on getpaseo/plugins)." >&2
-            exit 1
-          fi
-
-          body="$(cat <<EOF
-          ### Source
-
-          https://github.com/rpbritton/paseo-workshop/tree/${TAG}/plugin
-
-          ### Categories
-
-          - [x] Daemon management
-          EOF
-          )"
-
-          GH_TOKEN="$REGISTRY_TOKEN" gh issue create \
-            --repo getpaseo/plugins \
-            --title "Paseo Workshop" \
-            --body "$body" \
-            --label submission
