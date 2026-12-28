@@ -68,3 +68,59 @@ jobs:
           \`\`\`sh
           paseo plugin add git:rpbritton/paseo-workshop:plugin --ref $TAG
           \`\`\`"
+
+      - name: Open plugin registry update issue
+        if: steps.check.outputs.release == 'true'
+        env:
+          REGISTRY_TOKEN: ${{ secrets.PLUGIN_REGISTRY_TOKEN }}
+          VERSION: ${{ steps.check.outputs.version }}
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          if [ -z "$REGISTRY_TOKEN" ]; then
+            echo "Set the PLUGIN_REGISTRY_TOKEN repository secret (issues: write on getpaseo/plugins)." >&2
+            exit 1
+          fi
+
+          plugin_id="rpbritton/workshop"
+          plugin_package="$(node -p "require('./paseo-plugin.json').id")"
+          plugin_name="$(node -p "require('./paseo-plugin.json').name")"
+          repo_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          release_url="${repo_url}/releases/tag/${TAG}"
+
+          previous="$(git describe --tags --abbrev=0 --match 'plugin-v*' HEAD^ 2>/dev/null || true)"
+          if [ -n "$previous" ]; then
+            summary="$(git log --no-merges --format='- %s' "${previous}..HEAD" -- .)"
+          else
+            summary="$(git log --no-merges -n 10 --format='- %s' -- .)"
+          fi
+          if [ -z "$summary" ]; then
+            summary="- See the release notes."
+          fi
+
+          previous_issue="$(GH_TOKEN="$REGISTRY_TOKEN" gh issue list \
+            --repo getpaseo/plugins --state all \
+            --search "Update ${plugin_name} (${plugin_id}) in:title" \
+            --limit 1 --json number --jq '.[0].number // empty' || true)"
+
+          body="$(cat <<EOF
+          ## Plugin Submission Update
+
+          - **Plugin ID**: \`${plugin_id}\` (\`${plugin_package}\`)
+          - **Repository**: ${repo_url}
+          - **Release Tag**: \`${TAG}\` (commit \`${GITHUB_SHA}\`)
+          - **Release URL**: ${release_url}
+          EOF
+          )"
+          if [ -n "$previous_issue" ]; then
+            body="${body}
+          - **Supersedes**: #${previous_issue}"
+          fi
+          body="${body}
+
+          ### Summary of Changes in v${VERSION}
+          ${summary}"
+
+          GH_TOKEN="$REGISTRY_TOKEN" gh issue create \
+            --repo getpaseo/plugins \
+            --title "Update ${plugin_name} (${plugin_id}) to v${VERSION}" \
+            --body "$body"
