@@ -119,6 +119,20 @@ export class WorkshopCli {
     return parseGlobalList(stdout);
   }
 
+  async listProject(project: string): Promise<WorkshopRow[]> {
+    const { stdout } = await execCommand(
+      this.command,
+      ["list", "--no-headers"],
+      {
+        cwd: expandHome(project),
+        timeout: 15_000,
+        maxBuffer: 1_000_000,
+        env: this.env(),
+      },
+    );
+    return parseGlobalList(stdout);
+  }
+
   async info(project: string, name: string): Promise<WorkshopDetails> {
     const { stdout } = await execCommand(
       this.command,

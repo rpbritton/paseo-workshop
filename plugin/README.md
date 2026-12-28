@@ -20,11 +20,14 @@ ssh://workshop@<workshop info hostname>?daemonPort=6767
 ```
 
 If a workshop appears in `--global` but is not running, the registration is
-disabled. If it disappears from `--global`, the plugin runs `workshop info` in
+disabled. If it disappears from `--global`, the plugin checks the workshop in
 the stored project directory:
 
-- success with status `off` or `stopped` → merely not running; keep disabled.
-- “not found” or the project directory is gone → remove after 10 minutes.
+- status `stopped` → merely not running; keep disabled.
+- status `off` (`workshop remove` preserves the definition) → removed; remove
+  the host after 10 minutes.
+- `workshop info` not found or the project directory is gone → remove after
+  10 minutes.
 - any other error → leave the registration untouched and retry.
 
 `workshop info` must run with the project directory as cwd, so the project path
@@ -45,10 +48,11 @@ It is the supported host-side view of all known workshop instances. It excludes
 definition-only `Off` workshops, which is exactly why the plugin falls back to
 `workshop info` in the stored project for registrations that disappear.
 
-`Off` is a list label for a definition with no container. `Stopped` is the
-health status for an instance that is not running. `workshop info` reports
-`stopped` for both cases, so the plugin treats either as “do not connect”.
-Only a missing definition (404 or a missing project directory) means “remove”.
+`Off` is a list label for a definition with no container; `workshop remove`
+leaves the definition behind in this state. `Stopped` is the health status for
+an instance that is not running. `workshop info` reports `stopped` for both, so
+the plugin uses the project-scoped `workshop list` to distinguish a removed
+workshop (`off`) from a stopped one.
 
 ## Settings
 

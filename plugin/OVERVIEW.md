@@ -16,8 +16,9 @@ By default, every 15 seconds the plugin runs `workshop list --global`, then
 ssh://workshop@<workshop info hostname>?daemonPort=6767
 ```
 
-A stopped workshop is left registered but disabled. A workshop whose definition
-is gone is removed after a 10-minute grace period. Registrations live on the
+A stopped workshop is left registered but disabled. A workshop removed from its
+project (`Off`), or whose definition is gone, is removed after a 10-minute grace
+period. Registrations live on the
 daemon the plugin is installed on; they are keyed by project and workshop and
 recorded in host metadata.
 
@@ -45,7 +46,8 @@ loopback only, and the host reaches it through Workshop's SSH transport.
 - One registration per workshop. Start/stop uses the host's `workshop` CLI; it
   cannot create a workshop definition.
 - A workshop that is stopped is disabled, not removed.
-- Deleting a workshop definition removes its registration after the grace period.
+- Running `workshop remove` (which leaves the definition `Off`) or deleting the
+  definition removes its registration after the grace period.
 - The plugin manages the daemon's connected-host registry. Removing an entry
   from the Paseo app's own host list is separate.
 - Multiple workshops have separate Paseo daemons and separate state.

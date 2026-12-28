@@ -35,6 +35,7 @@ function fakeCli(): WorkshopCli {
       status: "ready",
       sdks: { paseo: {} },
     }),
+    listProject: async () => [],
     projectExists: () => true,
   } as unknown as WorkshopCli;
 }
@@ -175,6 +176,52 @@ describe("WorkshopRuntime host auto mode", () => {
     expect(updates).toContainEqual({
       id: "reg-1",
       patch: { removeMetadata: ["host-mode", "disabled-by"] },
+    });
+  });
+});
+
+describe("WorkshopRuntime removal of Off workshops", () => {
+  it("marks a removed workshop missing even when its definition remains", async () => {
+    const hostRecord = healthyHost({
+      metadata: {
+        "workshop-hostname": "dev.app.wp",
+      },
+    });
+    const updates: Array<{ id: string; patch: Record<string, unknown> }> = [];
+    const hosts = {
+      list: async () => [hostRecord],
+      update: async (id: string, patch: Record<string, unknown>) => {
+        updates.push({ id, patch });
+        if (patch.enabled === false) hostRecord.enabled = false;
+      },
+    };
+    const cli = {
+      ...fakeCli(),
+      listGlobal: async () => [],
+      info: async () => ({
+        name: "dev",
+        project: "/home/me/app",
+        hostname: "dev.app.wp",
+        status: "stopped",
+        sdks: { paseo: {} },
+      }),
+      listProject: async () => [
+        { project: "/home/me/app", name: "dev", status: "off", notes: "-" },
+      ],
+    } as unknown as WorkshopCli;
+    const runtime = new WorkshopRuntime({ cli, hosts: hosts as never });
+
+    await runtime.syncNow();
+
+    expect(updates).toContainEqual({
+      id: "reg-1",
+      patch: expect.objectContaining({
+        enabled: false,
+        setMetadata: expect.objectContaining({
+          "workshop-state": "missing",
+          "disabled-by": "plugin",
+        }),
+      }),
     });
   });
 });

@@ -277,15 +277,28 @@ export class WorkshopRuntime {
       if (!this.cli.projectExists(project)) {
         gone = true;
       } else {
+        // `workshop remove` keeps the definition and turns the workshop Off.
+        // Global list omits Off workshops, so inspect the project list to tell
+        // a removed workshop from a merely stopped one.
         try {
-          info = await this.cli.info(project, name);
+          const projectRows = await this.cli.listProject(project);
+          const local = projectRows.find((row) => row.name === name);
+          if (local?.status === "off") gone = true;
         } catch (error) {
-          const message = messageOf(error);
-          if (/not found|no workshop|unknown workshop/i.test(message)) {
-            gone = true;
-          } else {
-            this.log(`workshop info ${name} failed: ${message}`);
-            continue;
+          this.log(`workshop list ${name} failed: ${messageOf(error)}`);
+        }
+
+        if (!gone) {
+          try {
+            info = await this.cli.info(project, name);
+          } catch (error) {
+            const message = messageOf(error);
+            if (/not found|no workshop|unknown workshop/i.test(message)) {
+              gone = true;
+            } else {
+              this.log(`workshop info ${name} failed: ${message}`);
+              continue;
+            }
           }
         }
       }
