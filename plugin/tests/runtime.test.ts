@@ -160,6 +160,35 @@ describe("WorkshopRuntime workshop controls", () => {
   });
 });
 
+describe("WorkshopRuntime ownership boundary", () => {
+  it("ignores and refuses to change hosts not created by the plugin", async () => {
+    const foreign = healthyHost({
+      metadata: { "managed-by": "someone-else" },
+    });
+    const hosts = {
+      list: async () => [foreign],
+      update: async () => {
+        throw new Error("must not update foreign host");
+      },
+      setEnabled: async () => {
+        throw new Error("must not toggle foreign host");
+      },
+    };
+    const runtime = new WorkshopRuntime({
+      cli: fakeCli(),
+      hosts: hosts as never,
+    });
+
+    await expect(runtime.listWorkshops()).resolves.toEqual([]);
+    await expect(runtime.setHostEnabled("reg-1", false)).rejects.toThrow(
+      /not managed by paseo-workshop/,
+    );
+    await expect(runtime.setHostAuto("reg-1")).rejects.toThrow(
+      /not managed by paseo-workshop/,
+    );
+  });
+});
+
 describe("WorkshopRuntime host auto mode", () => {
   it("removes a manual host override and lets sync manage the host again", async () => {
     const hostRecord = healthyHost({

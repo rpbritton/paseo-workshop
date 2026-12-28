@@ -48,6 +48,6 @@ loopback only, and the host reaches it through Workshop's SSH transport.
 - A workshop that is stopped is disabled, not removed.
 - Running `workshop remove` (which leaves the definition `Off`) or deleting the
   definition removes its registration after the grace period.
-- The plugin manages the daemon's connected-host registry. Removing an entry
-  from the Paseo app's own host list is separate.
+- The plugin modifies and removes only hosts carrying
+  `managed-by=paseo-workshop`; manually added hosts are never touched.
 - Multiple workshops have separate Paseo daemons and separate state.

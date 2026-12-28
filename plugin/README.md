@@ -61,8 +61,8 @@ Under **Settings → Plugins → Paseo Workshop**:
 - **Poll interval** — seconds between checks, 5–3600, default 15. Saved per host
   and applied without a daemon restart.
 - **Refresh now** — runs one discovery/reconcile pass immediately.
-- **Workshops** — lists Paseo workshops with **Start workshop** / **Stop
-  workshop** and **Enable host** / **Disable host** controls.
+- **Workshops** — lists workshops with plugin-managed hosts, with **Start
+  workshop** / **Stop workshop** and **Enable host** / **Disable host** controls.
 - **Reload** — refreshes the workshop list without waiting for the poll timer.
 
 Disabling or enabling a host is a manual override and persists across workshop

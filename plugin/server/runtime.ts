@@ -111,7 +111,7 @@ export class WorkshopRuntime {
           entry.metadata["workshop-project"] === project &&
           entry.metadata["workshop-name"] === row.name,
       );
-      if (!hasPaseo(info) && !host) continue;
+      if (!host) continue;
 
       workshops.push({
         name: row.name,
