@@ -34,4 +34,6 @@ works, and manual registration remains available.
 - [Plugin behavior and setup](plugin/README.md)
 
 Version bumps in `sdk/VERSION` or `plugin/package.json` release the corresponding
-component and create its tag. See `.github/workflows/`.
+component and create its tag. Plugin releases also open an update submission in
+`getpaseo/plugins`; set the `PLUGIN_REGISTRY_TOKEN` repository secret with
+`issues: write` access there. See `.github/workflows/`.
