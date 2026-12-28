@@ -33,6 +33,7 @@ works, and manual registration remains available.
 - [Plugin overview](plugin/OVERVIEW.md)
 - [Plugin behavior and setup](plugin/README.md)
 
-Release by pushing an `sdk-vX.Y.Z` tag or a `plugin-vX.Y.Z` tag. Plugin tags also
-open an update issue in `getpaseo/plugins`; set the `PLUGIN_REGISTRY_TOKEN`
-repository secret with `issues: write` access there. See `.github/workflows/`.
+Create a GitHub Release from an `sdk-vX.Y.Z` or `plugin-vX.Y.Z` tag. Publishing
+the release uploads the artifact and, for plugins, opens an update issue in
+`getpaseo/plugins`. Set `PLUGIN_REGISTRY_TOKEN` with `issues: write` access
+there. See `.github/workflows/`.

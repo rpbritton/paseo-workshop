@@ -2,9 +2,8 @@ name: Release plugin
 run-name: Release plugin
 
 on:
-  push:
-    tags:
-      - 'plugin-v*'
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -15,6 +14,7 @@ concurrency:
 
 jobs:
   release:
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -22,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.release.tag_name }}
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
@@ -34,34 +35,21 @@ jobs:
 
       - name: Check version
         id: check
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          tag="${GITHUB_REF_NAME}"
+          tag="${RELEASE_TAG}"
           version="${tag#plugin-v}"
           if [ "$tag" = "$version" ] || [ -z "$version" ]; then
-            echo "Tag $tag is not a plugin-vX.Y.Z tag." >&2
+            echo "Release tag $tag is not a plugin-vX.Y.Z tag." >&2
             exit 1
           fi
           if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
-            echo "Tag $tag does not contain a semantic version." >&2
+            echo "Release tag $tag does not contain a semantic version." >&2
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.check.outputs.version }}
-          TAG: ${{ steps.check.outputs.tag }}
-        run: |
-          gh release create "$TAG" \
-            --verify-tag \
-            --title "Paseo Workshop plugin $VERSION" \
-            --notes "Install on a Paseo daemon:
-
-          \`\`\`sh
-          paseo plugin add git:rpbritton/paseo-workshop:plugin --ref $TAG
-          \`\`\`"
 
       - name: Open plugin registry update issue
         env:

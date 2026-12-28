@@ -2,9 +2,8 @@ name: Release SDK
 run-name: Release SDK
 
 on:
-  push:
-    tags:
-      - 'sdk-v*'
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -15,6 +14,7 @@ concurrency:
 
 jobs:
   verify:
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.check.outputs.version }}
@@ -22,17 +22,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.release.tag_name }}
           fetch-depth: 0
       - id: check
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          tag="${GITHUB_REF_NAME}"
+          tag="${RELEASE_TAG}"
           version="${tag#sdk-v}"
           if [ "$tag" = "$version" ] || [ -z "$version" ]; then
-            echo "Tag $tag is not an sdk-vX.Y.Z tag." >&2
+            echo "Release tag $tag is not an sdk-vX.Y.Z tag." >&2
             exit 1
           fi
           if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
-            echo "Tag $tag does not contain a semantic version." >&2
+            echo "Release tag $tag does not contain a semantic version." >&2
             exit 1
           fi
 
@@ -43,6 +46,7 @@ jobs:
     needs: verify
     uses: canonical/sdkcraft-actions/.github/workflows/upload.yml@main
     with:
+      ref: ${{ needs.verify.outputs.tag }}
       subdirectory: sdk
       platforms: '["amd64"]'
       runs-on: '["ubuntu-24.04"]'
@@ -56,6 +60,7 @@ jobs:
     needs: verify
     uses: canonical/sdkcraft-actions/.github/workflows/upload.yml@main
     with:
+      ref: ${{ needs.verify.outputs.tag }}
       subdirectory: sdk
       platforms: '["arm64"]'
       runs-on: '["ubuntu-24.04-arm"]'
@@ -64,28 +69,3 @@ jobs:
       run-tests: false
     secrets:
       SDKCRAFT_STORE_CREDENTIALS: ${{ secrets.SDKCRAFT_STORE_CREDENTIALS }}
-
-  publish-release:
-    needs: [verify, amd64, arm64]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.verify.outputs.version }}
-          TAG: ${{ needs.verify.outputs.tag }}
-        run: |
-          gh release create "$TAG" \
-            --verify-tag \
-            --title "Paseo Workshop SDK $VERSION" \
-            --notes "SDK \`$VERSION\` published to the Workshop SDK Store channel \`latest/stable\`.
-
-          Add it to a workshop:
-
-          \`\`\`yaml
-          sdks:
-            - name: paseo
-          \`\`\`"
