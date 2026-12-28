@@ -2,8 +2,9 @@ name: Release plugin
 run-name: Release plugin
 
 on:
-  release:
-    types: [published]
+  push:
+    tags:
+      - 'plugin-v*'
 
 permissions:
   contents: write
@@ -14,7 +15,6 @@ concurrency:
 
 jobs:
   release:
-    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
@@ -36,7 +36,7 @@ jobs:
       - name: Check version
         id: check
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           tag="${RELEASE_TAG}"
           version="${tag#plugin-v}"

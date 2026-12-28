@@ -2,8 +2,9 @@ name: Release SDK
 run-name: Release SDK
 
 on:
-  release:
-    types: [published]
+  push:
+    tags:
+      - 'sdk-v*'
 
 permissions:
   contents: write
@@ -14,7 +15,6 @@ concurrency:
 
 jobs:
   verify:
-    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.check.outputs.version }}
@@ -22,11 +22,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
       - id: check
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           tag="${RELEASE_TAG}"
           version="${tag#sdk-v}"
