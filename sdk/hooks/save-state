@@ -1,0 +1,7 @@
+#!/bin/bash
+set -eu
+
+# Workshop disconnects the paseo-home path device before it stops the
+# workshop. Stop the daemon first so its SQLite database and open files do not
+# keep the mount busy; LXD VMs cannot detach a path device still in use.
+systemctl stop paseo.service || true

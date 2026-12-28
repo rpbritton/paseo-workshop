@@ -50,6 +50,9 @@ the host-side registration boundary.
   `PASEO_LISTEN=127.0.0.1:6767`.
 - A login-shell `PATH` entry so agents and terminals find `paseo`.
 
+`save-state` stops `paseo.service` before refresh detaches the mount; the mount
+is the persistence mechanism.
+
 A `paseo-home` mount backs `~/.paseo` with a Workshop-managed host directory.
 It survives workshop refresh and SDK updates, so Paseo settings, workspaces,
 sessions, and worktrees are not lost when the container is rebuilt. Like omp's

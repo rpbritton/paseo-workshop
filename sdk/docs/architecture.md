@@ -28,6 +28,9 @@ Workshop runs SDK hooks at different points:
 - `setup-project` runs as the `workshop` user after `/project` and the SDK mounts
   are connected. It starts the daemon, waits for the listener, and prints the SSH
   registration URI.
+- `save-state` runs as root before refresh disconnects interfaces. It stops
+  `paseo.service` so open files under the mounted `~/.paseo` do not prevent
+  LXD from detaching the path device.
 - `check-health` reports whether the unit is active and port 6767 is listening.
 
 The unit contains:
@@ -69,8 +72,10 @@ Scope:
 - a removed or recreated workshop gets a fresh empty managed directory;
 - a moved project directory gets a new project id and therefore a new directory.
 
-The previous `save-state` and `restore-state` hooks were removed because the
-mount is the persistence mechanism.
+The mount is the persistence mechanism, so no state is copied by hooks.
+`save-state` exists only to stop the daemon before the mount is detached;
+`restore-state` is not used. On a refresh from an SDK revision older than this
+hook, stop `paseo.service` manually once before refreshing.
 
 ## Using a host-owned directory
 
