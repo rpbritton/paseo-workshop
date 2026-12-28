@@ -103,6 +103,9 @@ export class PaseoHosts {
     if (patch.setMetadata) args.push(...metaArgs(patch.setMetadata));
     for (const key of patch.removeMetadata ?? []) args.push("--remove-meta", key);
     await this.run(args);
+    if (patch.enabled !== undefined) {
+      await this.setEnabled(registrationId, patch.enabled);
+    }
   }
 
   async setEnabled(registrationId: string, enabled: boolean): Promise<void> {
