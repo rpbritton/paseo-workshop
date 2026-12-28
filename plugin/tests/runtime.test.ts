@@ -254,3 +254,35 @@ describe("WorkshopRuntime removal of Off workshops", () => {
     });
   });
 });
+
+describe("WorkshopRuntime not-launched removal", () => {
+  it("treats a definition-only workshop error as missing", async () => {
+    const hostRecord = healthyHost();
+    const updates: Array<{ id: string; patch: Record<string, unknown> }> = [];
+    const hosts = {
+      list: async () => [hostRecord],
+      update: async (id: string, patch: Record<string, unknown>) => {
+        updates.push({ id, patch });
+      },
+    };
+    const cli = {
+      ...fakeCli(),
+      listGlobal: async () => [],
+      listProject: async () => [],
+      info: async () => {
+        throw new Error("Command failed: workshop info dev\nerror: workshop not launched");
+      },
+    } as unknown as WorkshopCli;
+    const runtime = new WorkshopRuntime({ cli, hosts: hosts as never });
+
+    await runtime.syncNow();
+
+    expect(updates).toContainEqual({
+      id: "reg-1",
+      patch: expect.objectContaining({
+        enabled: false,
+        setMetadata: expect.objectContaining({ "workshop-state": "missing" }),
+      }),
+    });
+  });
+});

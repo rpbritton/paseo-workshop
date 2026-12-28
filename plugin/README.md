@@ -26,8 +26,8 @@ the stored project directory:
 - status `stopped` → merely not running; keep disabled.
 - status `off` (`workshop remove` preserves the definition) → removed; remove
   the host after 10 minutes.
-- `workshop info` not found or the project directory is gone → remove after
-  10 minutes.
+- `workshop info` reports not found / not launched, or the project directory
+  is gone → remove after 10 minutes.
 - any other error → leave the registration untouched and retry.
 
 `workshop info` must run with the project directory as cwd, so the project path

@@ -293,7 +293,7 @@ export class WorkshopRuntime {
             info = await this.cli.info(project, name);
           } catch (error) {
             const message = messageOf(error);
-            if (/not found|no workshop|unknown workshop/i.test(message)) {
+            if (/not found|no workshop|unknown workshop|not launched/i.test(message)) {
               gone = true;
             } else {
               this.log(`workshop info ${name} failed: ${message}`);
