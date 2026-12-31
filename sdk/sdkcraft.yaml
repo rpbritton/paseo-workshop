@@ -36,11 +36,17 @@ parts:
       - git
       - xz-utils
     override-pull: |
-      VERSION="${GITHUB_REF_NAME:-}"
-      case "$VERSION" in
-        sdk-v*) VERSION="${VERSION#sdk-v}" ;;
-        *) VERSION="" ;;
-      esac
+      VERSION=""
+      if [ -f "$CRAFT_PROJECT_DIR/VERSION" ]; then
+        VERSION="$(tr -d '[:space:]' < "$CRAFT_PROJECT_DIR/VERSION")"
+      fi
+      if [ -z "$VERSION" ]; then
+        VERSION="${GITHUB_REF_NAME:-}"
+        case "$VERSION" in
+          sdk-v*) VERSION="${VERSION#sdk-v}" ;;
+          *) VERSION="" ;;
+        esac
+      fi
       if [ -z "$VERSION" ]; then
         VERSION="$(git -C "$CRAFT_PROJECT_DIR" describe --tags --exact-match --match 'sdk-v*' 2>/dev/null | sed 's/^sdk-v//' || true)"
       fi

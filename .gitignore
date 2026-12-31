@@ -1,5 +1,7 @@
 node_modules/
+/sdk/VERSION
 *.sdk
 .sdkcraft/
 __pycache__/
 .pytest_cache/
+.workshop.lock

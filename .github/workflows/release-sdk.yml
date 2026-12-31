@@ -42,30 +42,64 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-  amd64:
+  build-and-upload:
     needs: verify
-    uses: canonical/sdkcraft-actions/.github/workflows/upload.yml@main
-    with:
-      ref: ${{ needs.verify.outputs.tag }}
-      subdirectory: sdk
-      platforms: '["amd64"]'
-      runs-on: '["ubuntu-24.04"]'
-      track: latest
-      risk: stable
-      run-tests: false
-    secrets:
-      SDKCRAFT_STORE_CREDENTIALS: ${{ secrets.SDKCRAFT_STORE_CREDENTIALS }}
-
-  arm64:
-    needs: verify
-    uses: canonical/sdkcraft-actions/.github/workflows/upload.yml@main
-    with:
-      ref: ${{ needs.verify.outputs.tag }}
-      subdirectory: sdk
-      platforms: '["arm64"]'
-      runs-on: '["ubuntu-24.04-arm"]'
-      track: latest
-      risk: stable
-      run-tests: false
-    secrets:
-      SDKCRAFT_STORE_CREDENTIALS: ${{ secrets.SDKCRAFT_STORE_CREDENTIALS }}
+    name: Build and upload (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: amd64
+            runner: ubuntu-24.04
+          - platform: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Install LXD
+        uses: canonical/setup-lxd@8c6a87bfb56aa48f3fb9b830baa18562d8bfd4ee # v1
+        with:
+          channel: 6/stable
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ needs.verify.outputs.tag }}
+          persist-credentials: false
+      - name: Install sdkcraft
+        uses: nick-fields/retry@ce71cc2ab81d554ebbe88c79ab5975992d79ba08 # v3.0.2
+        with:
+          max_attempts: 3
+          retry_wait_seconds: 60
+          timeout_minutes: 10
+          command: sudo snap install sdkcraft --edge --classic
+      - name: Inject SDK version from tag
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: printf '%s\n' "$VERSION" > sdk/VERSION
+      - name: Pack SDK
+        uses: nick-fields/retry@ce71cc2ab81d554ebbe88c79ab5975992d79ba08 # v3.0.2
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        with:
+          max_attempts: 3
+          retry_wait_seconds: 60
+          timeout_minutes: 120
+          command: |
+            cd sdk
+            sdkcraft --verbose pack --build-for "$PLATFORM"
+      - name: Upload SDK
+        uses: nick-fields/retry@ce71cc2ab81d554ebbe88c79ab5975992d79ba08 # v3.0.2
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          SDKCRAFT_STORE_CREDENTIALS: ${{ secrets.SDKCRAFT_STORE_CREDENTIALS }}
+        with:
+          max_attempts: 3
+          retry_wait_seconds: 3600
+          timeout_minutes: 10
+          command: |
+            cd sdk
+            for sdk in *.sdk; do
+              [ -e "$sdk" ] || {
+                echo "No SDK package was produced for $PLATFORM" >&2
+                exit 1
+              }
+              sdkcraft --verbose upload "$sdk" --release latest/stable
+            done
